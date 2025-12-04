@@ -48,7 +48,7 @@ type collectionV210Event struct {
 
 type collectionV210KeyValuePair struct {
 	Key         string      `json:"key"`
-	Source      string      `json:"src"`
+	Source      interface{} `json:"src"` // Can be string or array (for file uploads)
 	Value       interface{} `json:"value"`
 	Description string      `json:"description"`
 }

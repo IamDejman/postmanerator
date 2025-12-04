@@ -113,7 +113,16 @@ func (p *CollectionV210Parser) parseRequestPayloadParams(item collectionV210Item
 
 	for _, pair := range keyValuePairCollection {
 		if pair.Value == nil {
-			pair.Value = pair.Source
+			// Handle Source which can be string or array (for file uploads)
+			if pair.Source != nil {
+				// If Source is a string, use it directly
+				if srcStr, ok := pair.Source.(string); ok {
+					pair.Value = srcStr
+				} else {
+					// If Source is an array (file upload), use empty string or placeholder
+					pair.Value = ""
+				}
+			}
 		}
 		payloadParams = append(payloadParams, KeyValuePair{
 			Name:        pair.Key,

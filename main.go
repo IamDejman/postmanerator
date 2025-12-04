@@ -19,6 +19,7 @@ var (
 	themeManager         = &themes.Manager{}
 	themeRenderer        = &themes.Renderer{}
 	gitAgent             = &utils.GitAgent{}
+	pdfConverter         = &utils.PDFConverter{}
 	collectionBuilder    = &postman.CollectionBuilder{}
 	collectionV210Parser = &postman.CollectionV210Parser{}
 	environmentBuilder   = &postman.EnvironmentBuilder{}
@@ -36,7 +37,7 @@ func init() {
 func _init() error {
 	configuration.Init()
 	if err := inject.Populate(config, themeManager, defaultCommand, getThemeCommand, deleteThemeCommand,
-		listThemesCommand, gitAgent, themeRenderer, collectionBuilder, collectionV210Parser, environmentBuilder); err != nil {
+		listThemesCommand, gitAgent, themeRenderer, pdfConverter, collectionBuilder, collectionV210Parser, environmentBuilder); err != nil {
 		return fmt.Errorf("app initialization failed: %v", err)
 	}
 	collectionBuilder.Parsers = append(collectionBuilder.Parsers, collectionV210Parser)

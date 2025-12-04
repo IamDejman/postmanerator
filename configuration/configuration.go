@@ -18,11 +18,13 @@ type Configuration struct {
 	EnvironmentFile                            string
 	UsedTheme                                  string
 	OutputFile                                 string
+	OutputFormat                               string
 	Watch                                      bool
 	ThemeLocalName                             string
 	IgnoredRequestHeaders                      StringsFlag
 	IgnoredResponseHeaders                     StringsFlag
 	ThemesDirectory                            string
+	SplitByModules                             bool
 	Args                                       []string
 }
 
@@ -56,10 +58,12 @@ func parseCommandFlags() {
 	flag.StringVar(&Config.EnvironmentFile, "environment", "", "the postman exported environment JSON file")
 	flag.StringVar(&Config.UsedTheme, "theme", "default", "the theme to use")
 	flag.StringVar(&Config.OutputFile, "output", "", "the output file, default is stdout")
+	flag.StringVar(&Config.OutputFormat, "format", "html", "the output format: html or pdf")
 	flag.BoolVar(&Config.Watch, "watch", false, "automatically regenerate the output when the theme changes")
 	flag.StringVar(&Config.ThemeLocalName, "theme-local-name", "", "the name of the local copy of the downloaded theme")
 	flag.Var(&Config.IgnoredResponseHeaders, "ignored-response-headers", "a comma separated list of ignored response headers")
 	flag.Var(&Config.IgnoredRequestHeaders, "ignored-request-headers", "a comma separated list of ignored request headers")
+	flag.BoolVar(&Config.SplitByModules, "split-by-modules", false, "generate separate PDFs for each top-level module/folder")
 	flag.Parse()
 }
 

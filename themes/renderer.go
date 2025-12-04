@@ -24,13 +24,16 @@ func (r *Renderer) Render(w io.Writer, theme *Theme, collection postman.Collecti
 
 func (r *Renderer) getTemplateHelpers() template.FuncMap {
 	return template.FuncMap{
-		"curlSnippet":  curlSnippet,
-		"findResponse": helperFindResponse,
-		"hasContent":   helperHasContent,
-		"httpSnippet":  helperHttpSnippet,
-		"indentJSON":   helperIndentJSON,
-		"inline":       helperInline,
-		"markdown":     helperMarkdown,
-		"slugify":      helperSlugify,
+		"curlSnippet":      curlSnippet,
+		"curlSnippetSample": curlSnippetWithSample,
+		"date":             helperDate,
+		"findResponse":     helperFindResponse,
+		"fullURL":          helperFullURL,
+		"hasContent":       helperHasContent,
+		"httpSnippet":      helperHttpSnippet,
+		"indentJSON":       helperIndentJSON,
+		"inline":           helperInline,
+		"markdown":         helperMarkdown,
+		"slugify":          helperSlugify,
 	}
 }

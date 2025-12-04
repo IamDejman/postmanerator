@@ -1,14 +1,19 @@
 package commands
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
+	"io/ioutil"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/aubm/postmanerator/configuration"
 	"github.com/aubm/postmanerator/postman"
 	"github.com/aubm/postmanerator/themes"
+	"github.com/aubm/postmanerator/utils"
 	"github.com/fatih/color"
 	"github.com/howeyc/fsnotify"
 )
@@ -28,6 +33,7 @@ type Default struct {
 	Renderer interface {
 		Render(w io.Writer, theme *themes.Theme, collection postman.Collection) error
 	} `inject:""`
+	PDFConverter *utils.PDFConverter `inject:""`
 }
 
 func (c *Default) Is(name string) bool {
@@ -52,6 +58,11 @@ func (c *Default) Do() error {
 	theme, err := c.getTheme()
 	if err != nil {
 		return err
+	}
+
+	// If split by modules is enabled and format is PDF, generate separate PDFs for each top-level folder
+	if c.Config.SplitByModules && strings.ToLower(c.Config.OutputFormat) == "pdf" {
+		return c.generateModulePDFs(theme, postmanCollection)
 	}
 
 	writeOutput := func() {
@@ -122,6 +133,18 @@ func (c *Default) getTheme() (*themes.Theme, error) {
 }
 
 func (c *Default) writeOutput(theme *themes.Theme, collection postman.Collection) {
+	format := strings.ToLower(c.Config.OutputFormat)
+	if format == "" {
+		format = "html"
+	}
+
+	// If PDF format, we need to generate HTML first then convert
+	if format == "pdf" {
+		c.writePDFOutput(theme, collection)
+		return
+	}
+
+	// Default HTML output
 	outputFile, err := c.createOutputWriter()
 	if err != nil {
 		fmt.Fprintln(c.Config.Out, color.RedString(err.Error()))
@@ -135,6 +158,47 @@ func (c *Default) writeOutput(theme *themes.Theme, collection postman.Collection
 		return
 	}
 	fmt.Fprintln(c.Config.Out, color.GreenString("SUCCESS."))
+}
+
+func (c *Default) writePDFOutput(theme *themes.Theme, collection postman.Collection) {
+	if c.Config.OutputFile == "" {
+		fmt.Fprintln(c.Config.Out, color.RedString("Output file is required for PDF format"))
+		return
+	}
+
+	// Ensure output file has .pdf extension
+	pdfPath := c.Config.OutputFile
+	if !strings.HasSuffix(strings.ToLower(pdfPath), ".pdf") {
+		pdfPath = pdfPath + ".pdf"
+	}
+
+	// Generate HTML to a buffer first
+	var htmlBuf bytes.Buffer
+	fmt.Fprint(c.Config.Out, "Generating HTML... ")
+	if err := c.Renderer.Render(&htmlBuf, theme, collection); err != nil {
+		fmt.Fprintln(c.Config.Out, color.RedString("FAIL. %v", err))
+		return
+	}
+	fmt.Fprintln(c.Config.Out, color.GreenString("SUCCESS."))
+
+	// Create temporary HTML file for PDF conversion
+	tmpDir := os.TempDir()
+	tmpHTMLFile := filepath.Join(tmpDir, fmt.Sprintf("postmanerator_%d.html", os.Getpid()))
+	defer os.Remove(tmpHTMLFile)
+
+	if err := ioutil.WriteFile(tmpHTMLFile, htmlBuf.Bytes(), 0644); err != nil {
+		fmt.Fprintln(c.Config.Out, color.RedString("Failed to create temporary HTML file: %v", err))
+		return
+	}
+
+	// Convert HTML to PDF
+	fmt.Fprint(c.Config.Out, "Converting to PDF... ")
+	if err := c.PDFConverter.ConvertHTMLToPDF(tmpHTMLFile, pdfPath); err != nil {
+		fmt.Fprintln(c.Config.Out, color.RedString("FAIL. %v", err))
+		return
+	}
+	fmt.Fprintln(c.Config.Out, color.GreenString("SUCCESS."))
+	fmt.Fprintf(c.Config.Out, "PDF saved to: %s\n", pdfPath)
 }
 
 func (c *Default) createOutputWriter() (io.WriteCloser, error) {
@@ -182,6 +246,79 @@ func (c *Default) executeActionForEachWatcherEvent(watcher *fsnotify.Watcher, ac
 
 func (c *Default) sleep() {
 	select {}
+}
+
+func (c *Default) generateModulePDFs(theme *themes.Theme, fullCollection postman.Collection) error {
+	if len(fullCollection.Folders) == 0 {
+		return fmt.Errorf("No folders found in collection to split")
+	}
+
+	outputDir := filepath.Dir(c.Config.OutputFile)
+	if outputDir == "." || outputDir == "" {
+		outputDir = "."
+	} else {
+		// Create output directory if it doesn't exist
+		if err := os.MkdirAll(outputDir, 0755); err != nil {
+			return fmt.Errorf("Failed to create output directory: %v", err)
+		}
+	}
+
+	fmt.Fprintf(c.Config.Out, "Generating PDFs for %d modules...\n", len(fullCollection.Folders))
+
+	for _, folder := range fullCollection.Folders {
+		// Create a collection with only this folder
+		moduleCollection := postman.Collection{
+			Name:        fmt.Sprintf("%s - %s", fullCollection.Name, folder.Name),
+			Description: fullCollection.Description,
+			Requests:    folder.Requests,
+			Folders:     folder.Folders,
+			Structures:  fullCollection.Structures, // Include all structures
+		}
+
+		// Generate PDF filename based on folder name
+		folderName := strings.ToLower(strings.ReplaceAll(folder.Name, " ", "_"))
+		folderName = strings.ReplaceAll(folderName, "/", "_")
+		pdfPath := filepath.Join(outputDir, fmt.Sprintf("%s.pdf", folderName))
+		
+		// Ensure output directory exists
+		if err := os.MkdirAll(filepath.Dir(pdfPath), 0755); err != nil {
+			fmt.Fprintln(c.Config.Out, color.RedString("  Failed to create output directory: %v", err))
+			continue
+		}
+
+		fmt.Fprintf(c.Config.Out, "\nGenerating PDF for module: %s\n", folder.Name)
+
+		// Generate HTML to a buffer
+		var htmlBuf bytes.Buffer
+		fmt.Fprint(c.Config.Out, "  Generating HTML... ")
+		if err := c.Renderer.Render(&htmlBuf, theme, moduleCollection); err != nil {
+			fmt.Fprintln(c.Config.Out, color.RedString("FAIL. %v", err))
+			continue
+		}
+		fmt.Fprintln(c.Config.Out, color.GreenString("SUCCESS."))
+
+		// Create temporary HTML file
+		tmpDir := os.TempDir()
+		tmpHTMLFile := filepath.Join(tmpDir, fmt.Sprintf("postmanerator_%s_%d.html", folderName, os.Getpid()))
+		defer os.Remove(tmpHTMLFile)
+
+		if err := ioutil.WriteFile(tmpHTMLFile, htmlBuf.Bytes(), 0644); err != nil {
+			fmt.Fprintln(c.Config.Out, color.RedString("  Failed to create temporary HTML file: %v", err))
+			continue
+		}
+
+		// Convert HTML to PDF
+		fmt.Fprint(c.Config.Out, "  Converting to PDF... ")
+		if err := c.PDFConverter.ConvertHTMLToPDF(tmpHTMLFile, pdfPath); err != nil {
+			fmt.Fprintln(c.Config.Out, color.RedString("FAIL. %v", err))
+			continue
+		}
+		fmt.Fprintln(c.Config.Out, color.GreenString("SUCCESS."))
+		fmt.Fprintf(c.Config.Out, "  PDF saved to: %s\n", pdfPath)
+	}
+
+	fmt.Fprintf(c.Config.Out, "\nAll module PDFs generated successfully!\n")
+	return nil
 }
 
 type nopCloser struct {

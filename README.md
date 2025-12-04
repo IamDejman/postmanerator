@@ -53,6 +53,16 @@ You can either provide a theme name from the [official themes repository](https:
 
 By default, Postmanerator will print the generated output to the standard output. You can change that by providing a path to the `-output=/path/to/generated/doc.html` option.
 
+### Output format
+
+By default, Postmanerator generates HTML output. You can also generate PDF output by using the `-format=pdf` option. When generating PDF, you must specify an output file using the `-output` option.
+
+```bash
+postmanerator -output=./doc.pdf -format=pdf -collection=./collection.json
+```
+
+Note: PDF generation requires Chrome/Chromium to be installed on your system, as it uses headless Chrome to convert HTML to PDF.
+
 ### Prevent arbitrary request/response headers to be rendered
 
 Maybe they are some request/response headers you don't want to see in your documentation. You can prevent Postmanerator to render them by providing comma separated lists of headers to the following options:
